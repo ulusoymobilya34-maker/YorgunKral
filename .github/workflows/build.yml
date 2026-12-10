@@ -1,0 +1,59 @@
+name: Build NeXo İptv APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Prepare Android Project
+        id: prep
+        shell: bash
+        run: |
+          GRADLE_FILE="$(find . \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) -not -path './.git/*' -not -path './.github/*' | head -n 1)"
+          if [ -z "$GRADLE_FILE" ]; then
+            ZIP_FILE="$(find . -maxdepth 3 -type f -iname '*.zip' -not -path './.git/*' -not -path './.github/*' | head -n 1)"
+            if [ -n "$ZIP_FILE" ]; then
+              echo "ZIP bulundu, çıkartılıyor: $ZIP_FILE"
+              mkdir -p _extracted_zip
+              unzip -qo "$ZIP_FILE" -d _extracted_zip
+              GRADLE_FILE="$(find _extracted_zip \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) | head -n 1)"
+            fi
+          fi
+
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "::error::Depoda settings.gradle.kts veya .zip dosyası bulunamadı. Uygulamadan indirdiğiniz .zip dosyasını deponun ana dizinine yükleyin."
+            exit 1
+          fi
+
+          PROJ_DIR="$(dirname "$GRADLE_FILE")"
+          echo "Found Gradle project in: $PROJ_DIR"
+          echo "proj_dir=$PROJ_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Build Debug APK
+        working-directory: ${{ steps.prep.outputs.proj_dir }}
+        run: gradle assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeXo-Iptv-Player-debug-apk
+          path: "**/build/outputs/apk/debug/*.apk"
